@@ -80,7 +80,7 @@ async function decryptData(encryptedData, key, iv) {
 async function decryptZipFile(passphrase) {
   try {
     // Fetch the encrypted file
-    const response = await fetch('public/ds25112026nbnl2027.enc.json');
+    const response = await fetch('public/ds06122026nbnl.enc.json');
     if (!response.ok) {
       throw new Error(`Failed to fetch encrypted file: ${response.status}`);
     }
@@ -432,9 +432,7 @@ function generateSankeyLibrary (workbook) {
    const buttonGroup = document.getElementById('buttonGroup');
    const statusMessage = document.getElementById('statusMessage');
 
-   // Create hidden username field for browser password management.
-   // The value is set from FILE_PREFIX by private/encrypt-and-deploy.command on
-   // every encryption run -- change FILE_PREFIX there, not this line.
+   // Create hidden username field for browser password management
    const usernameInput = document.createElement('input');
    usernameInput.type = 'text';
    usernameInput.name = 'username';
