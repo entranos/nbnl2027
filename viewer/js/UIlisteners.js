@@ -60,6 +60,8 @@ const resizeObserver = new ResizeObserver((entries) => {
         d3.select(element.targetDIV).style('height', svgParent.getBoundingClientRect().height + 'px')
       }
     })
+    // Keep a zoomed-in sankey zoomed in (sankeyZoom.js), now that the viewBox fits the screen again
+    if (window.SankeyZoom) window.SankeyZoom.reapply()
     d3.select('#menuContainer2').style('top', document.getElementById('menuContainer').offsetHeight + 'px')
   }
 })

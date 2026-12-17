@@ -175,6 +175,13 @@ body {
   text-overflow: clip !important;
 }
 
+/* Rows of diagram buttons (see diagramRows in viewer-config.json): a row that
+   is too long for the screen wraps instead of cutting off the button titles. */
+.menuContainer-part.diagram-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
 .menuContainer-part.hidden {
   opacity: 0;
   transform: translateY(-20px);

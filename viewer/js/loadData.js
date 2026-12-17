@@ -80,7 +80,7 @@ async function decryptData(encryptedData, key, iv) {
 async function decryptZipFile(passphrase) {
   try {
     // Fetch the encrypted file
-    const response = await fetch('public/ds08122026nbnl2027.enc.json');
+    const response = await fetch('public/ds17122026nbnl.enc.json');
     if (!response.ok) {
       throw new Error(`Failed to fetch encrypted file: ${response.status}`);
     }
@@ -216,7 +216,7 @@ function switchDiagram(diagramId) {
   // Update diagram button highlighting
   updateDiagramButtonHighlight(diagramId)
 
-  // Apply per-diagram scope visibility (hides scope buttons that the
+  // Apply per-diagram scope availability (greys out the scope buttons that the
   // newly loaded diagram opts out of via its `scopes` field in viewer-config).
   if (typeof updateScopeButtonsForDiagram === 'function') {
     updateScopeButtonsForDiagram(diagramId)
@@ -436,7 +436,7 @@ function generateSankeyLibrary (workbook) {
    const usernameInput = document.createElement('input');
    usernameInput.type = 'text';
    usernameInput.name = 'username';
-   usernameInput.value = 'NBNL';
+   usernameInput.value = 'NBNL2027';
    usernameInput.autocomplete = 'username';
    usernameInput.style.display = 'none';
    usernameInput.setAttribute('aria-hidden', 'true');
