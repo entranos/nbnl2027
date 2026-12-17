@@ -40,3 +40,65 @@ function getTextWidth (text, fontSize, fontFamily, fontWeight) {
   // Return the width
   return width
 }
+
+// ── Per-diagram section availability ──────────────────────────────────────
+// A diagram in viewer-config.json's "sankeyDiagrams" can switch off sections
+// whose content does not apply to it:
+//   { "id": "ketens", "title": "Ketens", ..., "hasCarrierTreemaps": false, "hasTernaryMix": false }
+// While that diagram is selected, the section keeps its heading and shows a
+// short note instead of its content. Leaving a flag out (or true) keeps the
+// section available. The viewer-level flags (viewer.hasCarrierTreemaps,
+// viewer.hasTernaryMix) still hide a section altogether, for every diagram.
+
+// False only if the diagram's sankeyDiagrams entry sets the flag to false.
+function isSectionAvailableForDiagram (flag, diagramId) {
+  const config = typeof viewerConfig !== 'undefined' ? viewerConfig : window.viewerConfig
+  const diagram = ((config && config.sankeyDiagrams) || []).find(d => d.id === diagramId)
+  return !(diagram && diagram[flag] === false)
+}
+
+// With a message: hides everything in the section but its heading, and shows
+// the message below the heading. With null: undoes that.
+function setSectionUnavailable (section, message) {
+  const el = typeof section === 'string' ? document.getElementById(section) : section
+  if (!el) return
+  const HIDDEN = 'section-unavailable-hidden'
+  let note = el.querySelector(':scope > .section-unavailable-message')
+
+  if (!message) {
+    el.querySelectorAll('.' + HIDDEN).forEach(node => node.classList.remove(HIDDEN))
+    if (note) note.remove()
+    return
+  }
+
+  if (!document.getElementById('section-unavailable-style')) {
+    const style = document.createElement('style')
+    style.id = 'section-unavailable-style'
+    style.textContent = `.${HIDDEN} { display: none !important; }
+      .section-unavailable-message { color: #888; font-size: 13px; padding: 16px 0 0; margin: 0; }`
+    document.head.appendChild(style)
+  }
+  if (!note) {
+    note = document.createElement('p')
+    note.className = 'section-unavailable-message'
+  }
+  note.textContent = message
+
+  // Keep the heading and the elements that contain it; hide their siblings.
+  // Runs on every call, so content added since is hidden too.
+  const heading = el.querySelector('h1, h2, h3, h4, h5, h6')
+  let keep = heading
+  let top = null
+  while (keep && keep !== el) {
+    for (const sibling of keep.parentElement.children) {
+      if (sibling !== keep && sibling !== note) sibling.classList.add(HIDDEN)
+    }
+    top = keep
+    keep = keep.parentElement
+  }
+  if (!heading) {
+    for (const child of el.children) if (child !== note) child.classList.add(HIDDEN)
+  }
+  if (top) top.after(note)
+  else el.prepend(note)
+}

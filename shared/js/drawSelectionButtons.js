@@ -897,57 +897,86 @@ function drawSelectionButtons(config) {
       return
     }
 
-    // Find or create the diagram buttons container
-    let container = document.getElementById('diagramButtons')
-    if (!container) {
-      // Create container at the top of menuContainer
-      const menuContainer = document.getElementById('menuContainer')
-      if (!menuContainer) {
-        console.warn('menuContainer not found, cannot add diagram buttons')
-        return
-      }
-      container = document.createElement('div')
-      container.id = 'diagramButtons'
-      container.className = 'menuContainer-part'
-      menuContainer.insertBefore(container, menuContainer.firstChild)
+    const menuContainer = document.getElementById('menuContainer')
+    if (!menuContainer) {
+      console.warn('menuContainer not found, cannot add diagram buttons')
+      return
     }
 
-    container.innerHTML = ''
+    // The diagram buttons can be spread over several rows. In viewer-config.json,
+    // `diagramRows` gives the title of each row (first entry = row 1), e.g.
+    //   "diagramRows": [{ "label": "Diagram" }, { "label": "Detail" }]
+    // and a diagram picks its row with `"row": 2` in its sankeyDiagrams entry.
+    // A diagram without `row` goes on row 1; without `diagramRows`, row 1 is
+    // titled "Diagram". A row without diagrams is not shown.
+    const rowConfigs = Array.isArray(viewerConfig.diagramRows) ? viewerConfig.diagramRows : []
+    const rowOf = d => {
+      const row = parseInt(d.row, 10)
+      return row >= 1 ? row : 1
+    }
+    const rowCount = Math.max(1, rowConfigs.length, ...diagramConfigs.map(rowOf))
 
-    // Add label
-    let label = document.createElement('div')
-    label.className = 'menu-label'
-    label.textContent = 'Diagram'
-    container.appendChild(label)
+    // Find or create one container per row, directly below each other at the
+    // top of the menu. Row 1 keeps the id 'diagramButtons'.
+    const containers = []
+    let previous = null
+    for (let row = 1; row <= rowCount; row++) {
+      const id = row === 1 ? 'diagramButtons' : `diagramRow${row}Buttons`
+      const rowDiagrams = diagramConfigs.filter(d => rowOf(d) === row)
+      let container = document.getElementById(id)
+      if (rowDiagrams.length === 0) {
+        if (container) container.remove()
+        continue
+      }
+      if (!container) {
+        container = document.createElement('div')
+        container.id = id
+        container.className = 'menuContainer-part diagram-row'
+      }
+      menuContainer.insertBefore(container, previous ? previous.nextSibling : menuContainer.firstChild)
+      previous = container
+      containers.push({ row, container, rowDiagrams })
+    }
 
     // Find default/active diagram
     const activeDiagramId = window.activeDiagramId || (diagramConfigs.find(d => d.default) || diagramConfigs[0]).id
 
-    // Add buttons for each diagram
-    diagramConfigs.forEach((diagramConfig, index) => {
-      let button = document.createElement('button')
-      button.textContent = diagramConfig.title
-      button.className = 'diagram-selection-button'
-      button.dataset.diagramId = diagramConfig.id
-      createButton(button, -1)
+    containers.forEach(({ row, container, rowDiagrams }) => {
+      container.innerHTML = ''
 
-      // Highlight the active diagram
-      if (diagramConfig.id === activeDiagramId) {
-        setButtonHighlighted(button, true)
-      }
+      // Add label
+      const label = document.createElement('div')
+      label.className = 'menu-label'
+      label.textContent = (rowConfigs[row - 1] && rowConfigs[row - 1].label) || (row === 1 ? 'Diagram' : '')
+      container.appendChild(label)
 
-      button.onclick = function() {
-        setButtonsInContainer(container, button)
+      // Add buttons for each diagram on this row
+      rowDiagrams.forEach(diagramConfig => {
+        const button = document.createElement('button')
+        button.textContent = diagramConfig.title
+        button.className = 'diagram-selection-button'
+        button.dataset.diagramId = diagramConfig.id
+        createButton(button, -1)
 
-        // Switch to the selected diagram
-        if (typeof window.switchDiagram === 'function') {
-          window.switchDiagram(diagramConfig.id)
-        } else {
-          console.error('switchDiagram function not available')
+        // Highlight the active diagram
+        if (diagramConfig.id === activeDiagramId) {
+          setButtonHighlighted(button, true)
         }
-      }
 
-      container.appendChild(button)
+        button.onclick = function() {
+          // Un-highlight the buttons on all rows, not just this one
+          setButtonsInMultipleContainers(containers.map(c => c.container), button)
+
+          // Switch to the selected diagram
+          if (typeof window.switchDiagram === 'function') {
+            window.switchDiagram(diagramConfig.id)
+          } else {
+            console.error('switchDiagram function not available')
+          }
+        }
+
+        container.appendChild(button)
+      })
     })
   }
 }
@@ -965,12 +994,31 @@ const SANKEY_SCOPE_TITLES = {
   carbon: 'Koolstofketen'
 }
 
-function setSankeyTitle (focusId) {
+// A diagram whose scope buttons are all greyed out (`"scopes": []`, see
+// updateScopeButtonsForDiagram) is named after itself instead: its `title` in
+// viewer-config.json, e.g. "Sankey diagram | Gasvoorziening".
+function setSankeyTitle (focusId, diagramId = window.activeDiagramId) {
   const heading = document.getElementById('sankeyTitle')
+  if (!heading) return
+  const prefix = heading.dataset.prefix || ''
+  const diagramConfig = ((viewerConfig && viewerConfig.sankeyDiagrams) || []).find(d => d.id === diagramId)
+  const allowedScopes = allowedScopesForDiagram(diagramConfig)
+  if (allowedScopes && allowedScopes.length === 0 && diagramConfig.title) {
+    heading.textContent = prefix + diagramConfig.title
+    return
+  }
   const title = SANKEY_SCOPE_TITLES[focusId]
-  if (!heading || !title) return
+  if (!title) return
   const key = 'title' + focusId.charAt(0).toUpperCase() + focusId.slice(1)
-  heading.textContent = (heading.dataset.prefix || '') + (heading.dataset[key] || title)
+  heading.textContent = prefix + (heading.dataset[key] || title)
+}
+
+// The scope ids a diagram lets the user choose, from the `scopes` field of its
+// sankeyDiagrams entry: null when it sets no limit, [] when it allows none.
+function allowedScopesForDiagram (diagramConfig) {
+  const scopes = diagramConfig ? diagramConfig.scopes : undefined
+  if (scopes === false) return []
+  return Array.isArray(scopes) ? scopes : null
 }
 
 function drawSankeyEnergiestromenSelectieButtons() {
@@ -1022,10 +1070,16 @@ function drawSankeyEnergiestromenSelectieButtons() {
   }
 }
 
-// Show/hide scope buttons based on the active diagram's `scopes` field in
-// viewer-config.json. If a diagram has no `scopes` array, all scopes are
-// shown (legacy behavior). If the currently active scope is hidden by the
-// new diagram, auto-switch to the first scope that is still visible.
+// Grey out the scope buttons that the active diagram does not support, based on
+// the `scopes` field of its sankeyDiagrams entry in viewer-config.json:
+//   no `scopes`                     all scopes can be chosen
+//   "scopes": ["system", "heat"]    only these scope ids can be chosen
+//   "scopes": [] (or false)         no scope can be chosen: the diagram is shown
+//                                   in its Integraal ('system') view, and the
+//                                   heading names the diagram (setSankeyTitle)
+// Unavailable buttons stay in place, greyed out and unclickable. If the active
+// scope is unavailable in the new diagram, the first available scope is
+// selected, or the Integraal view when none is available.
 function updateScopeButtonsForDiagram(diagramId) {
   if (!viewerConfig) {
     console.warn('[scopes] viewerConfig not yet loaded, skipping scope visibility for', diagramId)
@@ -1045,13 +1099,11 @@ function updateScopeButtonsForDiagram(diagramId) {
       || (diagramConfigs.find(d => d.default) || diagramConfigs[0] || {}).id
   }
   const diagramConfig = diagramConfigs.find(d => d.id === diagramId)
-  // allowedScopes === null means "no restriction" (show all)
-  const allowedScopes = (diagramConfig && Array.isArray(diagramConfig.scopes))
-    ? diagramConfig.scopes
-    : null
+  // allowedScopes === null means "no restriction" (all available)
+  const allowedScopes = allowedScopesForDiagram(diagramConfig)
   console.log('[scopes] updateScopeButtonsForDiagram', { diagramId, foundDiagram: !!diagramConfig, allowedScopes })
 
-  const buttons = container.getElementsByTagName('button')
+  const buttons = Array.from(container.getElementsByTagName('button'))
   const focusOptions = viewerConfig.focusOptions || [
     {id: 'system', title: 'Integraal'},
     {id: 'electricity', title: 'Elektriciteitsketen'},
@@ -1059,28 +1111,50 @@ function updateScopeButtonsForDiagram(diagramId) {
     {id: 'heat', title: 'Warmteketen'},
     {id: 'carbon', title: 'Koolstofketen'}
   ]
+  const activeId = (typeof globalActiveEnergyflowsSankey !== 'undefined' && globalActiveEnergyflowsSankey)
+    ? globalActiveEnergyflowsSankey.id
+    : null
 
-  let activeStillVisible = false
-  let firstVisibleButton = null
+  let activeAvailable = false
+  let firstAvailableButton = null
 
-  Array.from(buttons).forEach((btn, idx) => {
+  buttons.forEach((btn, idx) => {
     const focus = focusOptions[idx]
     if (!focus) return
-    const visible = allowedScopes === null || allowedScopes.includes(focus.id)
-    btn.style.display = visible ? '' : 'none'
-    if (visible) {
-      if (!firstVisibleButton) firstVisibleButton = btn
-      if (typeof globalActiveEnergyflowsSankey !== 'undefined'
-        && globalActiveEnergyflowsSankey
-        && globalActiveEnergyflowsSankey.id === focus.id) {
-        activeStillVisible = true
-      }
+    const available = allowedScopes === null || allowedScopes.includes(focus.id)
+    btn.disabled = !available
+    btn.style.opacity = available ? '1' : '0.5'
+    btn.style.cursor = available ? '' : 'not-allowed'
+    btn.title = available ? '' : 'Niet beschikbaar voor dit diagram'
+    if (available) {
+      if (!firstAvailableButton) firstAvailableButton = btn
+      if (focus.id === activeId) activeAvailable = true
     }
   })
 
-  if (!activeStillVisible && firstVisibleButton) {
-    firstVisibleButton.click()
+  if (activeAvailable) {
+    // The scope stays, but the title may change with the diagram
+    setSankeyTitle(activeId, diagramId)
+    return
   }
+  if (firstAvailableButton) {
+    firstAvailableButton.click()
+    return
+  }
+
+  // No scope can be chosen: show the diagram in its Integraal view. A disabled
+  // button ignores click(), so select that view here, keeping its button
+  // highlighted (greyed out) to show which view is on screen.
+  let fallbackIdx = focusOptions.findIndex(f => f.id === 'system')
+  if (fallbackIdx < 0) fallbackIdx = 0
+  const fallback = focusOptions[fallbackIdx]
+  if (!fallback || !buttons[fallbackIdx]) return
+  setButtonsInContainer(container, buttons[fallbackIdx])
+  setSankeyTitle(fallback.id, diagramId)
+  if (fallback.id === activeId) return
+  globalActiveEnergyflowsSankey = fallback
+  globalActiveEnergyflowsFilter = fallback.id
+  if (typeof window.setScenario === 'function') window.setScenario()
 }
 window.updateScopeButtonsForDiagram = updateScopeButtonsForDiagram
 

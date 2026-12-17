@@ -760,6 +760,9 @@ function drawSankey (sankeyDataInput, config) {
       hideValueOnHover()
       hideCursorFlowTooltip()
     })
+
+  // New SVGs: zoom and pan (sankeyZoom.js) start from the whole diagram
+  if (window.SankeyZoom) window.SankeyZoom.onDiagramDrawn()
 }
 
 function tick (config) {

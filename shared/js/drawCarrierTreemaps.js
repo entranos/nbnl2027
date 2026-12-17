@@ -19,6 +19,10 @@
 //
 // Overridable from viewer-config.json under "carrierTreemaps":
 //   { "diagramId": "basis", "groups": [...], "carrierLabels": { "<carrier>": "Label" } }
+// A diagram can switch the section off with "hasCarrierTreemaps": false on its
+// "sankeyDiagrams" entry: while it is selected, the section shows a note
+// instead (helpers.js). "viewer.hasCarrierTreemaps": false hides the section
+// for every diagram.
 //
 // Public API: window.initCarrierTreemaps(), window.updateCarrierTreemaps()
 // Depends on globals: d3, XLSX, viewerConfig, sankeyDataLibraries,
@@ -697,8 +701,23 @@
     }
   }
 
+  // A diagram can switch this section off ("hasCarrierTreemaps": false on its
+  // sankeyDiagrams entry); while it is selected the section shows a note
+  // instead (see helpers.js).
+  function diagramAvailable () {
+    if (typeof isSectionAvailableForDiagram !== 'function') return true
+    const s = settings || readSettings()
+    const id = s.pinnedDiagramId || window.activeDiagramId || s.defaultDiagramId
+    const available = isSectionAvailableForDiagram('hasCarrierTreemaps', id)
+    setSectionUnavailable('section-treemaps', available
+      ? null
+      : `Deze diagrammen zijn niet beschikbaar voor de huidige diagramselectie (${diagramTitle(id)}).`)
+    return available
+  }
+
   function render () {
     if (!dom.svg || !index) return
+    if (!diagramAvailable()) return
     syncDiagram()
     const column = currentColumn()
     const scenarioTitle = (window.globalActiveScenario && (window.globalActiveScenario.title || window.globalActiveScenario.id)) || ''

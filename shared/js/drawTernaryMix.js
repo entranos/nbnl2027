@@ -79,6 +79,11 @@
 // "exclude" (Weglaten) leaves a carrier out altogether: it counts towards no
 // share and not towards the total.
 //
+// A diagram can switch the section off with "hasTernaryMix": false on its
+// "sankeyDiagrams" entry: while it is selected, the section shows a note
+// instead (helpers.js). "viewer.hasTernaryMix": false hides the section for
+// every diagram.
+//
 // Public API: window.initTernaryMix(), window.updateTernaryMix()
 // Depends on globals: d3, viewerConfig, sankeyDataLibraries,
 // globalActiveScenario, globalActiveYear, currentUnit, ScenarioSettings.
@@ -692,8 +697,22 @@
     return window.globalActiveYear && Number(window.globalActiveYear.id)
   }
 
+  // A diagram can switch this section off ("hasTernaryMix": false on its
+  // sankeyDiagrams entry); while it is selected the section shows a note
+  // instead (see helpers.js).
+  function diagramAvailable () {
+    if (typeof isSectionAvailableForDiagram !== 'function') return true
+    const id = settings.pinnedDiagramId || window.activeDiagramId || settings.defaultDiagramId
+    const available = isSectionAvailableForDiagram('hasTernaryMix', id)
+    setSectionUnavailable('section-ternary', available
+      ? null
+      : `Deze diagrammen zijn niet beschikbaar voor de huidige diagramselectie (${diagramTitle(id)}).`)
+    return available
+  }
+
   function render (animate) {
     if (!dom.svg || !index) return
+    if (!diagramAvailable()) return
     syncDiagram()
     series = buildSeries()
     domain = computeDomain()
